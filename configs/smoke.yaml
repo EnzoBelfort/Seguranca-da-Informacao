@@ -1,0 +1,8 @@
+﻿# Smoke test rapido do pipeline
+inputs: [rgb, ela]
+epochs: 1
+train_limit: 64
+val_limit: 16
+val_every: 1
+workers: 2
+

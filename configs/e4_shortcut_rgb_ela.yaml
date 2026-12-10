@@ -1,0 +1,4 @@
+﻿# E4 - atalho de formato: autenticos sempre PNG, adulterados sempre JPEG no treino
+inputs: [rgb, ela]
+distribution: biased
+

@@ -1,0 +1,209 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage{cite}
+\graphicspath{{../results/figures/}}
+
+\begin{document}
+
+\title{Detecção e Segmentação de Adulterações em Documentos de Identidade:\\
+uma Avaliação de Entradas Forenses (ELA e SRM) com U-Net}
+
+\author{\IEEEauthorblockN{NOME DO(S) AUTOR(ES)}
+\IEEEauthorblockA{Disciplina de Segurança da Informação\\
+INSTITUIÇÃO\\
+e-mail}}
+
+\maketitle
+
+\begin{abstract}
+% TODO: completar com os números finais
+Fraudes em documentos digitalizados, como a alteração da data de nascimento ou do número de registro
+com um editor de imagens, são um vetor comum de fraude de identidade. Este trabalho propõe e avalia um
+sistema que classifica um documento como autêntico ou adulterado e gera uma máscara por pixel com a
+região fraudada. Construímos um conjunto de dados sintético e controlado de 3000 documentos de
+identidade fictícios, com três tipos de adulteração (copy-move, splicing e edição de texto) e
+máscaras exatas, e comparamos entradas forenses (RGB, Error Level Analysis e resíduos SRM) alimentando
+uma U-Net com encoder ResNet-34. Avaliamos robustez a recompressão JPEG, redimensionamento e
+impressão/digitalização simulada, generalização para um layout inédito e o efeito de um viés de
+formato no treino. RESULTADOS PRINCIPAIS AQUI.
+\end{abstract}
+
+\begin{IEEEkeywords}
+análise forense digital, detecção de adulteração, documentos, error level analysis, segmentação, U-Net
+\end{IEEEkeywords}
+
+\section{Introdução}
+A digitalização de serviços bancários, de cadastro e de verificação de identidade tornou comum o envio
+de fotos ou digitalizações de documentos. Editar um campo dessas imagens exige pouca habilidade: basta
+apagar alguns dígitos e reescrevê-los com uma fonte parecida, copiar um dígito de outra parte do mesmo
+documento (\emph{copy-move}) ou colar um campo ou a foto de outro documento (\emph{splicing}). Como a
+alteração atinge poucos caracteres, ela costuma ser imperceptível a olho nu.
+
+A análise forense de imagens procura vestígios deixados por essas operações, como inconsistências de
+compressão JPEG, de ruído e de interpolação~\cite{farid2009survey,verdoliva2020overview}. A maior parte
+dos métodos e bases públicas, porém, trata de fotografias naturais. Documentos têm características
+próprias: fundo quase uniforme ou com padrões de segurança, texto de alto contraste, regiões adulteradas
+muito pequenas e cadeias de processamento variadas (PNG, PDF, capturas de tela, fotos recomprimidas por
+aplicativos de mensagens). Uma técnica popular em tutoriais e repositórios, o Error Level Analysis
+(ELA)~\cite{krawetz2007ela}, pressupõe uma única recompressão JPEG e pode falhar nesses cenários.
+
+Este trabalho investiga a pergunta: \emph{quais entradas forenses permitem localizar adulterações em
+documentos, e em que condições o método é enganado?} As contribuições são:
+\begin{itemize}
+\item um gerador de documentos de identidade fictícios com três tipos de fraude e máscaras exatas, que
+aplica a mesma cadeia de compressão a documentos autênticos e adulterados;
+\item uma comparação controlada entre RGB, ELA, SRM e suas combinações como entrada de uma U-Net;
+\item uma avaliação de robustez a pós-processamentos, de generalização para um layout inédito e da
+vulnerabilidade a um viés de formato no treino.
+\end{itemize}
+Todo o código, as configurações e o gerador de dados estão disponíveis no repositório do projeto.
+
+\section{Revisão da Literatura}
+\subsection{Vestígios forenses clássicos}
+A compressão JPEG quantiza coeficientes DCT em blocos de $8\times8$. Uma região colada ou reescrita
+após a primeira compressão não compartilha o mesmo histórico de quantização do restante da imagem, o
+que permite detectá-la pela análise de dupla compressão~\cite{bianchi2012jpeg}. O ELA explora o mesmo
+princípio de forma simples: recomprime a imagem com qualidade conhecida e exibe a diferença absoluta;
+regiões com histórico diferente tendem a apresentar erro diferente~\cite{krawetz2007ela}. Os modelos
+ricos de resíduos (SRM), propostos para esteganálise~\cite{fridrich2012srm}, suprimem o conteúdo da
+cena com filtros passa-alta e realçam estatísticas de ruído locais; Zhou et~al.~\cite{zhou2018rgbn}
+usaram três desses filtros como um segundo fluxo de entrada para detecção de manipulações.
+
+\subsection{Métodos baseados em aprendizado profundo}
+A ManTra-Net~\cite{wu2019mantra} aprende traços de manipulação de forma auto-supervisionada e localiza
+anomalias locais. A MVSS-Net~\cite{chen2021mvss} combina ramos RGB e de ruído com supervisão de borda.
+A CAT-Net~\cite{kwon2021catnet} usa explicitamente coeficientes DCT e tabelas de quantização. O
+Noiseprint~\cite{cozzolino2020noiseprint} extrai uma impressão digital do modelo da câmera, e o
+TruFor~\cite{guillaro2023trufor} funde RGB e Noiseprint++ com um transformer, gerando também um mapa
+de confiabilidade. Esses métodos foram desenvolvidos para fotografias e, em parte, dependem de
+vestígios do sensor, ausentes em documentos gerados digitalmente.
+
+\subsection{Adulteração de documentos}
+Qu et~al.~\cite{qu2023doctamper} publicaram o DocTamper, com documentos reais adulterados em nível de
+texto, e um método que combina características visuais e de domínio DCT. A base exige autorização
+institucional para uso acadêmico, o que inviabilizou seu uso no prazo deste trabalho. A
+MIDV-500~\cite{arlazarov2019midv500} contém documentos de identidade fictícios, mas não tem anotações
+de adulteração. A CASIA v2.0~\cite{dong2013casia}, muito usada com ELA, é composta por fotografias
+gerais; além disso, diferenças sistemáticas de formato e compressão entre imagens autênticas e
+adulteradas podem permitir que um classificador acerte sem olhar para a adulteração, um exemplo de
+\emph{shortcut learning}~\cite{geirhos2020shortcut}. Esse risco motivou o experimento E4.
+
+\section{Metodologia}
+\subsection{Conjunto de dados sintético}
+Geramos documentos de $1024\times640$ pixels (proporção ID-1) a partir de seis layouts genéricos,
+inspirados em carteiras de identidade, crachás e carteiras estudantis, sem reproduzir nenhum modelo
+oficial. Cada layout tem fundo com padrão de segurança procedural (guilhoché, ondas, roseta, grade,
+pontos ou linhas), marca d'água ``MODELO / SEM VALOR LEGAL'', retrato procedural, campos de texto com
+nomes, datas e números fictícios e uma assinatura sintética. As fontes (DejaVu e STIX) são livres.
+
+A \emph{aquisição} simula a emissão ou digitalização original: leve desfoque, ruído e compressão
+JPEG com qualidade $Q_1 \in [75, 98]$. Metade dos documentos é então adulterada com um de três tipos,
+em proporções iguais:
+\begin{itemize}
+\item \textbf{Copy-move}: de um a três dígitos de outro campo do mesmo documento são copiados sobre
+um campo de data ou número.
+\item \textbf{Splicing}: a foto (40\%) ou um campo inteiro (60\%) é colado a partir de outro documento
+do mesmo layout, adquirido com outra qualidade JPEG ($Q \in [60, 95]$).
+\item \textbf{Edição de texto}: de um a quatro dígitos (ou o último sobrenome) são apagados por
+inpainting~\cite{telea2004inpainting} e reescritos com a mesma fonte (60\%), com tamanho $\pm1$ (25\%)
+ou com outra fonte (15\%).
+\end{itemize}
+A máscara corresponde ao retângulo modificado. Por fim, documentos autênticos e adulterados passam
+pela mesma etapa de \emph{distribuição}: PNG (25\%) ou JPEG com $Q_2 \in [70, 95]$ (75\%). O layout
+5 é reservado para o teste de generalização; os demais são divididos em treino, validação e teste
+(70/15/15\%) por identidade fictícia. A Fig.~\ref{fig:exemplos} mostra exemplos.
+
+\subsection{Entradas forenses}
+\textbf{RGB}: imagem normalizada pela média e desvio do ImageNet.
+\textbf{ELA}: $E = \mathrm{clip}(15\,|I - \mathrm{JPEG}_{90}(I)|/255,\,0,\,1)$, com escala fixa
+(sem normalização por imagem, para preservar a comparabilidade entre imagens).
+\textbf{SRM}: três filtros de~\cite{zhou2018rgbn} aplicados à luminância, truncados em $[-3, 3]$.
+As combinações concatenam canais (até 9).
+
+\subsection{Modelo e treino}
+Usamos uma U-Net~\cite{ronneberger2015unet} com encoder ResNet-34~\cite{he2016resnet} pré-treinado no
+ImageNet, implementada com a biblioteca \texttt{segmentation\_models\_pytorch}~\cite{iakubovskii2019smp};
+para entradas com mais de três canais, a primeira convolução é adaptada pela biblioteca. A perda é a
+soma de entropia cruzada binária e Dice~\cite{milletari2016vnet}. O treino usa recortes de
+$384\times384$ na resolução original, alinhados à grade JPEG; 70\% dos recortes de imagens adulteradas
+contêm a região fraudada. Usamos AdamW ($3\times10^{-4}$), decaimento cosseno, lote 8, até 20 épocas,
+e escolhemos o modelo pela F1 de pixel na validação. O hardware foi uma GPU GTX 1060 de 6~GB (FP32).
+
+\subsection{Decisão e métricas}
+A inferência é feita na imagem inteira. O escore da imagem é a média dos 256 pixels de maior
+probabilidade. Os limiares de pixel e de imagem são escolhidos na validação (máxima F1) e aplicados
+sem ajuste ao teste. Reportamos F1 (Dice) e IoU por pixel, em média sobre as imagens adulteradas;
+AUC de pixel global; e AUC, F1, acurácia e matriz de confusão por imagem. Os intervalos de confiança
+de 95\% são obtidos por bootstrap sobre as imagens de teste (1000 reamostragens).
+
+\subsection{Protocolo experimental}
+\textbf{E1} compara as entradas no teste com a distribuição de treino (condição ``mista'').
+\textbf{E2} avalia os mesmos modelos sob PNG, JPEG 95/85/70/50, dupla compressão (90 e depois 70),
+redução para 75\% seguida de JPEG 90 e impressão/digitalização simulada (rotação, escala, gama,
+desfoque, ruído e JPEG 85). \textbf{E3} mede a generalização para o layout inédito.
+\textbf{E4} treina RGB+ELA com autênticos sempre em PNG e adulterados sempre em JPEG e o avalia no
+teste sem esse viés. \textbf{E5} analisa os resultados por tipo de fraude e tamanho da região.
+
+\section{Experimentos e Resultados}
+% Tabelas geradas por: python -m docforensics.make_tables
+\input{../results/tables/e1_entradas.tex}
+
+% TODO: discussão E1
+
+\input{../results/tables/e2_robustez_f1.tex}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{e2_robustez_f1.png}
+\caption{F1 de pixel sob diferentes pós-processamentos (E2).}
+\label{fig:robustez}
+\end{figure}
+
+% TODO: discussão E2, E3, E4, E5
+
+\input{../results/tables/e3_generalizacao.tex}
+\input{../results/tables/e4_atalho.tex}
+\input{../results/tables/e5_tipo_fraude.tex}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{matriz_confusao_melhor.png}
+\caption{Matriz de confusão por imagem do melhor modelo (teste, condição mista).}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+% TODO: escolher 2--3 painéis em results/figures/exemplos/
+\caption{Exemplos: entrada, máscara real, mapa de probabilidade e predição.}
+\label{fig:exemplos}
+\end{figure*}
+
+\section{Vulnerabilidades e Limitações}
+% TODO: completar com E4/E5 e falhas observadas
+\begin{itemize}
+\item \textbf{Recompressão agressiva e impressão/digitalização} apagam os vestígios de compressão em
+que ELA e SRM se apoiam.
+\item \textbf{Viés de formato}: se autênticos e adulterados chegam ao modelo com formatos diferentes, ele
+pode aprender o formato, e não a fraude (E4).
+\item \textbf{Dados sintéticos}: os layouts e as fraudes programáticas não cobrem toda a variedade de
+documentos reais nem de ferramentas de edição; adulterações feitas por IA generativa não foram testadas.
+\item \textbf{Regiões minúsculas}: a troca de um único dígito ocupa poucas centenas de pixels.
+\end{itemize}
+
+\section{Conclusões}
+% TODO
+TRABALHOS FUTUROS: avaliação no DocTamper~\cite{qu2023doctamper}, entradas no domínio DCT como na
+CAT-Net~\cite{kwon2021catnet}, arquiteturas com transformers~\cite{xie2021segformer} e comparação com
+o TruFor~\cite{guillaro2023trufor}.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
