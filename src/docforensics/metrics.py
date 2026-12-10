@@ -74,15 +74,19 @@ def f1_iou(tp, fp, fn):
 
 
 def best_image_threshold(labels, scores):
-    labels, scores = np.asarray(labels), np.asarray(scores)
+    """Limiar que maximiza o índice de Youden (TPR - FPR = acurácia balanceada - 0,5).
+    Maximizar F1 com classes equilibradas e AUC baixa degenera em 'tudo adulterado'
+    (F1 = 0,667), por isso não é usado."""
+    labels, scores = np.asarray(labels).astype(bool), np.asarray(scores)
     cands = np.unique(np.round(scores, 4))
     if len(cands) > 400:
         cands = np.quantile(scores, np.linspace(0, 1, 401))
-    best_t, best_f = 0.5, -1.0
+    best_t, best_j = 0.5, -np.inf
     for t in cands:
-        f = f1_score(labels, scores >= t, zero_division=0)
-        if f > best_f:
-            best_t, best_f = float(t), float(f)
+        pred = scores >= t
+        j = pred[labels].mean() - pred[~labels].mean()
+        if j > best_j:
+            best_t, best_j = float(t), float(j)
     return best_t
 
 
