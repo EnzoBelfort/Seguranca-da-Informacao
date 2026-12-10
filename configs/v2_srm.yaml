@@ -1,0 +1,3 @@
+# v2 - mesma config do E1, com Dice por imagem (unica mudanca)
+inputs: [srm]
+dice_mode: per_image

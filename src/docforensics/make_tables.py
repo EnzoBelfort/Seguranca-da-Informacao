@@ -22,7 +22,8 @@ from .metrics import bootstrap_ci  # noqa: E402
 RUN_LABELS = {"e1_rgb": "RGB", "e1_ela": "ELA", "e1_srm": "SRM", "e1_rgb_ela": "RGB+ELA",
               "e1_rgb_srm": "RGB+SRM", "e1_rgb_ela_srm": "RGB+ELA+SRM",
               "e4_shortcut_rgb_ela": "RGB+ELA (treino enviesado)",
-              "v2_rgb": "RGB (v2)", "v2_ela": "ELA (v2)", "v2_rgb_ela": "RGB+ELA (v2)"}
+              "v2_rgb": "RGB (v2)", "v2_ela": "ELA (v2)", "v2_rgb_ela": "RGB+ELA (v2)",
+              "v2_srm": "SRM (v2)", "v2_rgb_ela_srm": "RGB+ELA+SRM (v2)"}
 COND_LABELS = {"mixed": "Misto", "png": "PNG", "jpeg95": "JPEG95", "jpeg85": "JPEG85",
                "jpeg70": "JPEG70", "jpeg50": "JPEG50", "double_jpeg": "JPEG90→70",
                "resize075": "Redim. 0,75", "print_scan": "Impr./digit."}
@@ -195,7 +196,7 @@ def main():
 
     # ---- v1 x v2: Dice de lote x Dice por imagem (mesma entrada, única mudança)
     rows = []
-    for inp in ("rgb", "ela", "rgb_ela"):
+    for inp in ("rgb", "ela", "srm", "rgb_ela", "rgb_ela_srm"):
         for ver, r in (("v1 (Dice de lote)", f"e1_{inp}"), ("v2 (Dice por imagem)", f"v2_{inp}")):
             if r not in set(S.run):
                 continue
