@@ -5,6 +5,7 @@ python -m docforensics.make_tables --runs runs --out results
 from __future__ import annotations
 
 import argparse
+import json
 import shutil
 from pathlib import Path
 
@@ -20,7 +21,8 @@ from .metrics import bootstrap_ci  # noqa: E402
 
 RUN_LABELS = {"e1_rgb": "RGB", "e1_ela": "ELA", "e1_srm": "SRM", "e1_rgb_ela": "RGB+ELA",
               "e1_rgb_srm": "RGB+SRM", "e1_rgb_ela_srm": "RGB+ELA+SRM",
-              "e4_shortcut_rgb_ela": "RGB+ELA (treino enviesado)"}
+              "e4_shortcut_rgb_ela": "RGB+ELA (treino enviesado)",
+              "v2_rgb": "RGB (v2)", "v2_ela": "ELA (v2)", "v2_rgb_ela": "RGB+ELA (v2)"}
 COND_LABELS = {"mixed": "Misto", "png": "PNG", "jpeg95": "JPEG95", "jpeg85": "JPEG85",
                "jpeg70": "JPEG70", "jpeg50": "JPEG50", "double_jpeg": "JPEG90→70",
                "resize075": "Redim. 0,75", "print_scan": "Impr./digit."}
@@ -190,6 +192,32 @@ def main():
         fig.tight_layout()
         fig.savefig(fdir / "e5_tipo_fraude.png", dpi=150)
         plt.close(fig)
+
+    # ---- v1 x v2: Dice de lote x Dice por imagem (mesma entrada, única mudança)
+    rows = []
+    for inp in ("rgb", "ela", "rgb_ela"):
+        for ver, r in (("v1 (Dice de lote)", f"e1_{inp}"), ("v2 (Dice por imagem)", f"v2_{inp}")):
+            if r not in set(S.run):
+                continue
+            g = lambda c, m: S[(S.run == r) & (S.split == "test") & (S.condition == c)][m].iloc[0]  # noqa: E731
+            pi = PI[(PI.run == r) & (PI.split == "test") & (PI.condition == "mixed") & (PI.label == 1)]
+            by_t = pi.groupby("tamper_type").f1.mean()
+            pf = runs / r / "eval" / "photo_fp.json"
+            share = json.loads(pf.read_text())["fp_share_photo"] if pf.exists() else float("nan")
+            rows.append({"Entrada": RUN_LABELS.get(f"e1_{inp}", inp), "Perda": ver,
+                         "F1 px misto": fmt(g("mixed", "f1_mean_tampered")),
+                         "F1 px PNG": fmt(g("png", "f1_mean_tampered")),
+                         "F1 px JPEG85": fmt(g("jpeg85", "f1_mean_tampered")),
+                         "F1 copy-move": fmt(by_t.get("copy_move")),
+                         "F1 splicing": fmt(by_t.get("splicing")),
+                         "F1 edição": fmt(by_t.get("text_edit")),
+                         "AUC img misto": fmt(g("mixed", "img_auc")),
+                         "FP na foto (%)": fmt(100 * share, 1)})
+    if any(r["Perda"].startswith("v2") for r in rows):
+        write_table(pd.DataFrame(rows), "v2_comparacao", tdir,
+                    "Dice de lote (v1) x Dice por imagem (v2). F1 por tipo no teste misto; "
+                    "FP na foto = fração dos falsos positivos em documentos autênticos (PNG) que cai "
+                    "na região da foto, que ocupa cerca de 12\\% da imagem.")
 
     # ---- melhor modelo: matriz de confusão, curvas de treino, exemplos
     if e1_runs:

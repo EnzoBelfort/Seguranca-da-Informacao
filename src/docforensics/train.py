@@ -20,10 +20,25 @@ from .metrics import PixelAccumulator, best_image_threshold, image_metrics, imag
 from .model import build_model, predict, use_amp
 
 DEFAULTS = dict(name=None, inputs=["rgb"], encoder="resnet34", pretrained=True, epochs=20,
-                batch_size=8, crop=384, lr=3e-4, weight_decay=1e-4, workers=4, seed=0,
+                batch_size=8, crop=384, lr=3e-4, weight_decay=1e-4, workers=5, seed=0,
                 distribution="standard", val_every=2, max_minutes=None, amp="auto", focus=0.7,
                 train_limit=None, val_limit=None, ela_quality=90, data_root="data/synth",
-                runs_dir="runs")
+                runs_dir="runs", dice_mode="batch")
+
+
+def per_image_dice_loss(logits: torch.Tensor, y: torch.Tensor, eps: float = 1.0) -> torch.Tensor:
+    """Dice calculada por imagem e promediada só sobre os recortes com pixels adulterados.
+    Na Dice de lote, uma foto colada (~69 mil px) pesa ~100x mais que um dígito trocado
+    (~800 px); aqui cada região adulterada pesa igual. Recortes sem adulteração ficam só
+    com a BCE (a Dice não é definida para máscara vazia)."""
+    p = torch.sigmoid(logits.float()).flatten(1)
+    t = y.float().flatten(1)
+    has_pos = t.sum(1) > 0
+    if not has_pos.any():
+        return logits.sum() * 0.0
+    p, t = p[has_pos], t[has_pos]
+    dice = (2 * (p * t).sum(1) + eps) / (p.sum(1) + t.sum(1) + eps)
+    return (1 - dice).mean()
 
 
 def load_config(path, overrides=None) -> dict:
@@ -133,7 +148,8 @@ def main():
             opt.zero_grad(set_to_none=True)
             with torch.autocast("cuda", dtype=torch.float16, enabled=amp):
                 logits = model(x)
-                loss = bce(logits, y) + dice(logits, y)
+                loss = bce(logits, y) + (per_image_dice_loss(logits, y)
+                                         if cfg["dice_mode"] == "per_image" else dice(logits, y))
             scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
