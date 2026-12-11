@@ -1,0 +1,133 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\graphicspath{{../results/figures/}}
+\title[Forense em documentos]{Detecção e segmentação de adulterações\\em documentos de identidade}
+\subtitle{ELA, SRM e U-Net}
+\author{Enzo de Almeida Belfort Rizzi Di Chiara}
+\institute{UNIFESP \,|\, Segurança da Informação}
+\date{}
+
+\begin{document}
+\begin{frame}\titlepage\end{frame}
+
+\begin{frame}{O problema}
+\begin{itemize}
+\item Alguém edita a data de nascimento ou o número de registro numa foto de documento.
+\item Três tipos de fraude: \textbf{copy-move}, \textbf{splicing} e \textbf{edição de texto}.
+\item Objetivo: dizer se o documento foi adulterado \textbf{e} desenhar a máscara da região alterada.
+\item Pergunta do trabalho: \textbf{qual entrada forense funciona em documentos, e quando o método é enganado?}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Dados: documentos fictícios gerados por mim}
+\begin{columns}
+\column{0.5\textwidth}
+\begin{itemize}
+\item DocTamper exige autorização; CASIA é de fotos, não de documentos.
+\item 3000 documentos, 6 layouts genéricos com marca ``MODELO''; nada de dado real (LGPD).
+\item Máscara exata de cada fraude.
+\item Autêntico e adulterado passam pela \textbf{mesma} cadeia de compressão.
+\item Um layout inteiro fica fora do treino.
+\end{itemize}
+\column{0.5\textwidth}
+\includegraphics[height=0.72\textheight]{dataset_exemplos.jpg}\\
+{\scriptsize Contorno vermelho = região adulterada}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Método}
+\begin{itemize}
+\item \textbf{U-Net} com encoder ResNet-34, treinada numa GTX 1060.
+\item Entradas comparadas:
+ \begin{itemize}
+ \item \textbf{RGB}: a imagem.
+ \item \textbf{ELA}: diferença entre a imagem e ela recomprimida em JPEG.
+ \item \textbf{SRM}: filtros passa-alta que isolam o ruído.
+ \end{itemize}
+\item Métricas: F1 de pixel (Dice), IoU, AUC por imagem e matriz de confusão, com intervalo de confiança por bootstrap.
+\item Testes de robustez: PNG, JPEG 95 a 50, redimensionar, imprimir e digitalizar (simulado), layout inédito.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Resultado 1: só o SRM funcionou}
+\begin{center}
+\begin{tabular}{lcc}
+\hline
+Entrada & F1 de pixel & AUC por imagem \\ \hline
+RGB & 0,106 & 0,55 \\
+ELA & 0,125 & 0,57 \\
+\textbf{SRM} & \textbf{0,308} & 0,68 \\
+RGB+ELA+SRM & 0,245 & 0,68 \\ \hline
+\end{tabular}
+\end{center}
+\begin{itemize}
+\item Copy-move e edição de texto, que são o caso central, quase não eram detectados.
+\item Hipótese inicial (ELA + U-Net) \textbf{não} se sustentou.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Descoberta: a rede aprendeu um atalho}
+\begin{columns}
+\column{0.48\textwidth}
+\begin{itemize}
+\item Nos documentos autênticos, 69\% a quase 100\% dos falsos positivos caíam \textbf{na foto}.
+\item A foto colada é a maior região no treino. Na Dice de lote, ela pesa cerca de 100 vezes mais que um dígito trocado.
+\item \textbf{Correção:} Dice por imagem (única mudança).
+\end{itemize}
+\begin{center}\small
+\begin{tabular}{lcc}
+\hline
+ELA & antes & depois \\ \hline
+F1 geral & 0,125 & \textbf{0,323} \\
+F1 em PNG & 0,252 & \textbf{0,685} \\
+Edição de texto & 0,052 & \textbf{0,306} \\
+Copy-move & 0,034 & \textbf{0,214} \\ \hline
+\end{tabular}
+\end{center}
+\column{0.52\textwidth}
+\includegraphics[width=\textwidth]{exemplos_v2_ela/L0_00041_text_edit.png}\\
+{\scriptsize ELA depois da correção: entrada, máscara real, probabilidade, predição}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Robustez: onde o método quebra}
+\begin{columns}
+\column{0.55\textwidth}
+\includegraphics[width=\textwidth]{e2_robustez_f1.png}\\
+{\scriptsize F1 de pixel, modelos da primeira versão}
+\column{0.45\textwidth}
+\begin{itemize}
+\item \textbf{ELA} (melhor modelo): 0,685 em PNG, 0,275 em JPEG 85, \textbf{0,000} ao redimensionar.
+\item \textbf{SRM} é mais robusto: 0,355 em PNG e 0,300 em JPEG 85, e vai bem no layout inédito (0,329).
+\item \textbf{Impressão e digitalização simulada: ninguém passa de F1 0,14.}
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Como enganar o sistema, e limitações}
+\begin{itemize}
+\item Salvar em JPEG de qualidade 85 ou menor, ou reduzir a imagem: o sinal do ELA some. O WhatsApp faz isso sozinho.
+\item Imprimir e digitalizar de novo.
+\item Mudar poucos dígitos: regiões de algumas centenas de pixels são as mais difíceis.
+\item Limitações: dados sintéticos, uma semente por modelo, acurácia por imagem de no máximo 0,68. O experimento do viés de formato não mostrou o efeito esperado, e relatei isso no artigo.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusões}
+\begin{enumerate}
+\item O ELA só serve se o documento \textbf{não} foi recomprimido (F1 0,69 em PNG, caindo para 0,28 em JPEG 85).
+\item O SRM é a entrada mais robusta à recompressão e a layouts novos.
+\item \textbf{A escolha da perda pesou tanto quanto a da entrada:} a Dice padrão criou um atalho que escondia as fraudes pequenas.
+\end{enumerate}
+\vspace{4mm}
+\textbf{Próximos passos:} treinar com recompressão e impressão como aumento de dados, entradas no domínio DCT, avaliar no DocTamper, comparar com o TruFor.
+
+\vspace{4mm}
+{\small Código e artigo no repositório do GitHub (README com instruções para reproduzir).}
+\end{frame}
+\end{document}
