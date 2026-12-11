@@ -22,10 +22,12 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--runs", default="runs")
     p.add_argument("--workers", type=int, default=5)
+    p.add_argument("--only", default="", help="lista de runs separada por vírgula (padrão: todos)")
     a = p.parse_args()
+    only = set(filter(None, a.only.split(",")))
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     for run in sorted(Path(a.runs).iterdir()):
-        if not (run / "eval" / "summary.csv").exists():
+        if not (run / "eval" / "summary.csv").exists() or (only and run.name not in only):
             continue
         cfg, model = load_run(run, device)
         ds = SynthDocs(cfg["data_root"], "val", cfg["inputs"], condition="mixed", seed=cfg["seed"],

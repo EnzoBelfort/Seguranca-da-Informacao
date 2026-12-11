@@ -13,7 +13,33 @@ e discute como o método pode ser enganado.
 
 ## Resultados
 
-Ver `results/tables/*.md` e `results/figures/` (gerados por `make_tables`). Resumo no artigo em `paper/`.
+Artigo completo: [`paper/main.pdf`](paper/main.pdf). Todas as tabelas estão em `results/tables/`
+(md, tex e csv) e as figuras em `results/figures/`.
+
+F1 de pixel no teste (média nas imagens adulteradas). v1 usa Dice calculada no lote; v2 usa Dice
+por imagem, a única diferença entre as duas.
+
+| Entrada | Perda | Misto | PNG | JPEG85 | Copy-move | Splicing | Edição de texto | AUC imagem |
+|---|---|---|---|---|---|---|---|---|
+| RGB | v1 | 0,106 | 0,090 | 0,110 | 0,013 | 0,272 | 0,038 | 0,554 |
+| ELA | v1 | 0,125 | 0,252 | 0,081 | 0,034 | 0,293 | 0,052 | 0,571 |
+| SRM | v1 | 0,308 | 0,355 | 0,300 | 0,019 | 0,661 | 0,242 | 0,677 |
+| RGB+ELA+SRM | v1 | 0,245 | 0,569 | 0,167 | 0,140 | 0,434 | 0,165 | 0,680 |
+| **ELA** | **v2** | **0,323** | **0,685** | 0,275 | **0,214** | 0,447 | **0,306** | 0,690 |
+| RGB+ELA | v2 | 0,258 | 0,448 | 0,205 | 0,177 | 0,350 | 0,246 | **0,715** |
+
+Principais achados:
+- **Atalho da foto:** com a Dice de lote, entre 69% e quase 100% dos falsos positivos em documentos
+  autênticos caem na foto do titular, e as fraudes pequenas quase não contam na perda. A Dice por
+  imagem reduz esse efeito e torna detectáveis a edição de texto e o copy-move.
+- **O ELA depende da ausência de recompressão:** o ELA v2 cai de 0,685 (PNG) para 0,275 (JPEG 85) e
+  0,000 após redimensionamento.
+- **O SRM é a entrada mais robusta** à recompressão e ao layout inédito (F1 0,329 no layout nunca visto).
+- **Nenhuma entrada resiste à impressão/digitalização simulada** (F1 ≤ 0,14).
+- **A detecção por imagem é modesta:** acurácia máxima de 0,676 (ELA v2).
+
+Limitações: uma semente por configuração; os modelos v2 com SRM pararam no limite de 45 minutos
+(11 e 14 das 20 épocas).
 
 ## Estrutura
 

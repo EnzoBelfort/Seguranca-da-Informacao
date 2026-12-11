@@ -41,7 +41,7 @@ def write_table(df: pd.DataFrame, name: str, out: Path, caption: str):
     md = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     md += ["| " + " | ".join(str(v) for v in row) + " |" for row in df.itertuples(index=False)]
     (out / f"{name}.md").write_text(f"**{caption}**\n\n" + "\n".join(md) + "\n", encoding="utf-8")
-    esc = lambda s: str(s).replace("_", r"\_").replace("%", r"\%").replace("±", r"$\pm$")  # noqa: E731
+    esc = lambda s: str(s).replace("_", r"\_").replace("%", r"\%").replace("±", r"$\pm$").replace("→", r"$\to$")  # noqa: E731
     tex = [r"\begin{table}[!t]", r"\centering", rf"\caption{{{caption}}}", rf"\label{{tab:{name}}}",
            r"\resizebox{\columnwidth}{!}{%", r"\begin{tabular}{l" + "c" * (len(cols) - 1) + "}",
            r"\hline", " & ".join(esc(c) for c in cols) + r" \\", r"\hline"]
